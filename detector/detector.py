@@ -1,7 +1,7 @@
 import argparse
 import json
 
-from rules import rule_length, rule_signature
+from rules import rule_length, rule_shell, rule_signature
 
 REQUEST_RULES = [
     (rule_signature, "T1190"),
@@ -25,16 +25,43 @@ def check_request(request):
     return alerts
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--input", required=True, help="nginx JSON log file")
-    args = parser.parse_args()
+def check_process(process):
+    severity = rule_shell(process)
+    if severity:
+        return [{
+            "timestamp": process["time"],
+            "source": "struts",
+            "rule": rule_shell.__name__,
+            "technique": "T1059",
+            "severity": severity,
+            "evidence": f"{process['initiator']} -> {process['name']}",
+        }]
+    return []
 
-    with open(args.input, encoding="utf-8") as log_file:
+
+def read_lines(path, handler):
+    alerts = []
+    with open(path, encoding="utf-8") as log_file:
         for line in log_file:
             if line.strip():
-                for alert in check_request(json.loads(line)):
-                    print(json.dumps(alert, ensure_ascii=False))
+                alerts.extend(handler(json.loads(line)))
+    return alerts
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--input", help="nginx JSON istek logu")
+    parser.add_argument("--proc", help="surec kaydi JSON")
+    args = parser.parse_args()
+
+    alerts = []
+    if args.input:
+        alerts += read_lines(args.input, check_request)
+    if args.proc:
+        alerts += read_lines(args.proc, check_process)
+
+    for alert in alerts:
+        print(json.dumps(alert, ensure_ascii=False))
 
 
 if __name__ == "__main__":
